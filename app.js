@@ -35,23 +35,52 @@ const SITES = [
 const USERS = ['田中','佐藤','鈴木','高橋','伊藤','渡辺','山本','中村','小林','加藤',
                '吉田','山田','佐々木','松本','井上','木村','林','斎藤','清水','山口'];
 
-// ===== Sample Data Generator =====
+// ===== Core Time (configurable) =====
+let BIZ_START_H = 8, BIZ_START_M = 30;
+let BIZ_END_H = 19, BIZ_END_M = 0;
+function getBizMinutes() {
+  return (BIZ_END_H * 60 + BIZ_END_M) - (BIZ_START_H * 60 + BIZ_START_M);
+}
+function calcBizMinutes(slots) {
+  const bizStart = BIZ_START_H * 60 + BIZ_START_M;
+  const bizEnd = BIZ_END_H * 60 + BIZ_END_M;
+  return slots.reduce((sum, s) => {
+    const [sh, sm] = s.start.split(':').map(Number);
+    const [eh, em] = s.end.split(':').map(Number);
+    const sMin = Math.max(sh * 60 + sm, bizStart);
+    const eMin = Math.min(eh * 60 + em, bizEnd);
+    return sum + Math.max(0, eMin - sMin);
+  }, 0);
+}
+function bizTimeLabel() {
+  return `${BIZ_START_H}:${String(BIZ_START_M).padStart(2,'0')}-${BIZ_END_H}:${String(BIZ_END_M).padStart(2,'0')}`;
+}
+
+// ===== Seeded PRNG =====
+function seededRandom(seed) {
+  let s = Math.abs(seed) || 1;
+  return () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+}
+function dateToSeed(dateStr) {
+  return parseInt(dateStr.replace(/-/g, ''), 10);
+}
+
+// ===== Sample Data Generator (deterministic per date) =====
 function generateSampleData(dateStr) {
+  const rng = seededRandom(dateToSeed(dateStr));
   const terminals = [];
-  let globalIdx = 0;
 
   for (const site of SITES) {
     for (let i = 1; i <= site.count; i++) {
-      globalIdx++;
       const name = `${site.name}-${String(i).padStart(2,'0')}`;
       const slots = [];
-      const slotCount = 1 + Math.floor(Math.random() * 5);
+      const slotCount = 1 + Math.floor(rng() * 5);
       const occupied = [];
 
       for (let s = 0; s < slotCount; s++) {
-        const startH = Math.floor(Math.random() * 22);
-        const startM = Math.floor(Math.random() * 4) * 15;
-        const durMin = 30 + Math.floor(Math.random() * 180);
+        const startH = Math.floor(rng() * 22);
+        const startM = Math.floor(rng() * 4) * 15;
+        const durMin = 30 + Math.floor(rng() * 180);
         const endH = Math.min(23, startH + Math.floor((startM + durMin) / 60));
         const endM = (startM + durMin) % 60;
 
@@ -62,8 +91,8 @@ function generateSampleData(dateStr) {
         if (overlaps) continue;
         occupied.push([startTotal, endTotal]);
 
-        const user = USERS[Math.floor(Math.random() * USERS.length)];
-        const dest = ALL_DESTS[Math.floor(Math.random() * ALL_DESTS.length)];
+        const user = USERS[Math.floor(rng() * USERS.length)];
+        const dest = ALL_DESTS[Math.floor(rng() * ALL_DESTS.length)];
         slots.push({
           start: `${String(startH).padStart(2,'0')}:${String(startM).padStart(2,'0')}`,
           end:   `${String(endH).padStart(2,'0')}:${String(endM).padStart(2,'0')}`,
@@ -85,10 +114,16 @@ let filteredTerminals = [];
 let hourH = 60;
 const HEADER_H = 44;
 let blockCounter = 0;
+let viewMode = 'day'; // 'day' | 'week' | 'month'
+let enabledSites = new Set(SITES.map(s => s.name));
 
 function calcHourHeight() {
   const main = document.getElementById('main');
-  const available = main.clientHeight - HEADER_H - 64 - 28;
+  const mm = document.querySelector('.minimap');
+  const si = document.getElementById('scroll-indicator');
+  const mmH = (mm && !mm.classList.contains('hidden')) ? 64 : 0;
+  const siH = (si && !si.classList.contains('hidden')) ? 28 : 0;
+  const available = main.clientHeight - HEADER_H - mmH - siH;
   hourH = available / 24;
   document.documentElement.style.setProperty('--hour-h', hourH + 'px');
 }
@@ -119,25 +154,15 @@ function init() {
   loadData(today);
 
   datePicker.addEventListener('change', () => transitionAndLoad(datePicker.value));
-  document.getElementById('prev-day').addEventListener('click', () => {
-    const d = new Date(datePicker.value); d.setDate(d.getDate() - 1);
-    datePicker.value = d.toISOString().slice(0, 10); transitionAndLoad(datePicker.value);
-  });
-  document.getElementById('next-day').addEventListener('click', () => {
-    const d = new Date(datePicker.value); d.setDate(d.getDate() + 1);
-    datePicker.value = d.toISOString().slice(0, 10); transitionAndLoad(datePicker.value);
-  });
+  document.getElementById('prev-day').addEventListener('click', () => navigatePrev());
+  document.getElementById('next-day').addEventListener('click', () => navigateNext());
   searchInput.addEventListener('input', applyFilter);
 
   document.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT') return;
     switch (e.key) {
-      case 'ArrowLeft': e.preventDefault();
-        { const d = new Date(datePicker.value); d.setDate(d.getDate() - 1);
-          datePicker.value = d.toISOString().slice(0, 10); transitionAndLoad(datePicker.value); } break;
-      case 'ArrowRight': e.preventDefault();
-        { const d = new Date(datePicker.value); d.setDate(d.getDate() + 1);
-          datePicker.value = d.toISOString().slice(0, 10); transitionAndLoad(datePicker.value); } break;
+      case 'ArrowLeft': e.preventDefault(); navigatePrev(); break;
+      case 'ArrowRight': e.preventDefault(); navigateNext(); break;
       case 'Home': e.preventDefault(); columnsWrapper.scrollLeft = 0; break;
       case 'End':  e.preventDefault(); columnsWrapper.scrollLeft = columnsWrapper.scrollWidth; break;
     }
@@ -148,15 +173,60 @@ function init() {
     updateMinimapViewport();
   }, { passive: true });
 
+  // Theme toggle
   const themeToggle = document.getElementById('theme-toggle');
   themeToggle.addEventListener('click', () => {
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
     document.documentElement.setAttribute('data-theme', isDark ? '' : 'dark');
-    themeToggle.textContent = isDark ? 'ダークモード' : 'ライトモード';
+    themeToggle.textContent = isDark ? '\u2600' : '\u263E';
     renderMinimap();
   });
 
-  window.addEventListener('resize', () => { calcHourHeight(); buildGutter(); render(); });
+  // Sidebar collapse
+  const sidebarToggle = document.getElementById('sidebar-toggle');
+  sidebarToggle.addEventListener('click', () => {
+    const app = document.getElementById('app');
+    const collapsed = app.classList.toggle('sidebar-collapsed');
+    sidebarToggle.textContent = collapsed ? '\u25B6' : '\u25C0';
+    setTimeout(() => { calcHourHeight(); buildGutter(); renderCurrentView(); }, 260);
+  });
+
+  // Right panel close
+  document.getElementById('right-panel-close').addEventListener('click', () => {
+    document.getElementById('right-panel').classList.remove('open');
+    setTimeout(() => { calcHourHeight(); renderCurrentView(); }, 310);
+  });
+
+  // Core time inputs
+  document.getElementById('biz-start').addEventListener('change', (e) => {
+    const [h, m] = e.target.value.split(':').map(Number);
+    BIZ_START_H = h; BIZ_START_M = m;
+    renderCurrentView();
+  });
+  document.getElementById('biz-end').addEventListener('change', (e) => {
+    const [h, m] = e.target.value.split(':').map(Number);
+    BIZ_END_H = h; BIZ_END_M = m;
+    renderCurrentView();
+  });
+
+  // View mode selector
+  initViewModeSelector();
+
+  // Branch filter
+  buildBranchFilter();
+
+  // View options
+  document.getElementById('show-minimap').addEventListener('change', (e) => {
+    const mm = document.querySelector('.minimap');
+    if (mm) mm.classList.toggle('hidden', !e.target.checked);
+    calcHourHeight(); buildGutter(); renderCurrentView();
+  });
+  document.getElementById('show-scroll-indicator').addEventListener('change', (e) => {
+    document.getElementById('scroll-indicator').classList.toggle('hidden', !e.target.checked);
+    calcHourHeight(); buildGutter(); renderCurrentView();
+  });
+
+  window.addEventListener('resize', () => { calcHourHeight(); buildGutter(); renderCurrentView(); });
 
   columnsScroll.addEventListener('mouseover', onBlockHover);
   columnsScroll.addEventListener('mousemove', onBlockMove);
@@ -166,9 +236,98 @@ function init() {
   setInterval(updateNowLines, 60_000);
 }
 
+// ===== Navigation =====
+function navigatePrev() {
+  const d = new Date(datePicker.value);
+  if (viewMode === 'month') d.setMonth(d.getMonth() - 1);
+  else if (viewMode === 'week') d.setDate(d.getDate() - 7);
+  else d.setDate(d.getDate() - 1);
+  datePicker.value = d.toISOString().slice(0, 10);
+  transitionAndLoad(datePicker.value);
+}
+function navigateNext() {
+  const d = new Date(datePicker.value);
+  if (viewMode === 'month') d.setMonth(d.getMonth() + 1);
+  else if (viewMode === 'week') d.setDate(d.getDate() + 7);
+  else d.setDate(d.getDate() + 1);
+  datePicker.value = d.toISOString().slice(0, 10);
+  transitionAndLoad(datePicker.value);
+}
+
 function transitionAndLoad(dateStr) {
   columnsWrapper.classList.add('fade-out');
   setTimeout(() => { loadData(dateStr); columnsWrapper.classList.remove('fade-out'); }, 200);
+}
+
+// ===== View Mode =====
+function initViewModeSelector() {
+  const btns = document.querySelectorAll('.view-mode-btn');
+  btns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      btns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      viewMode = btn.dataset.mode;
+      renderCurrentView();
+      updateDateRangeLabel();
+    });
+  });
+}
+
+function renderCurrentView() {
+  if (viewMode === 'day') renderDayView();
+  else if (viewMode === 'week') renderWeekView();
+  else if (viewMode === 'month') renderMonthView();
+  updateDateRangeLabel();
+}
+
+function updateDateRangeLabel() {
+  const label = document.getElementById('date-range-label');
+  const d = new Date(datePicker.value);
+  if (viewMode === 'week') {
+    const mon = getMonday(d);
+    const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+    label.textContent = `${fmtShortDate(mon)} 〜 ${fmtShortDate(sun)}`;
+  } else if (viewMode === 'month') {
+    label.textContent = `${d.getFullYear()}年${d.getMonth() + 1}月`;
+  } else {
+    label.textContent = '';
+  }
+}
+
+function fmtShortDate(d) {
+  return `${d.getMonth()+1}/${d.getDate()}`;
+}
+
+function getMonday(d) {
+  const dt = new Date(d);
+  const day = dt.getDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  dt.setDate(dt.getDate() + diff);
+  return dt;
+}
+
+const DAY_NAMES = ['日','月','火','水','木','金','土'];
+
+// ===== Branch Filter =====
+function buildBranchFilter() {
+  const container = document.getElementById('branch-filter');
+  container.innerHTML = '';
+  for (const site of SITES) {
+    const label = document.createElement('label');
+    label.className = 'branch-filter-item';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = true;
+    cb.dataset.site = site.name;
+    cb.addEventListener('change', () => {
+      if (cb.checked) enabledSites.add(site.name);
+      else enabledSites.delete(site.name);
+      applyFilter();
+    });
+    label.appendChild(cb);
+    label.appendChild(document.createTextNode(`${site.name} (${site.count})`));
+    container.appendChild(label);
+  }
 }
 
 // ===== Gutter =====
@@ -187,14 +346,30 @@ function buildGutter() {
 }
 
 // ===== Load & Render =====
-function loadData(dateStr) { allTerminals = generateSampleData(dateStr); applyFilter(); }
-function applyFilter() {
-  const q = searchInput.value.trim().toLowerCase();
-  filteredTerminals = q ? allTerminals.filter(t => t.name.toLowerCase().includes(q)) : allTerminals;
-  render();
+function loadData(dateStr) {
+  allTerminals = generateSampleData(dateStr);
+  applyFilter();
 }
 
-function render() {
+function applyFilter() {
+  const q = searchInput.value.trim().toLowerCase();
+  filteredTerminals = allTerminals.filter(t => {
+    if (!enabledSites.has(t.group)) return false;
+    if (q && !t.name.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  renderCurrentView();
+}
+
+// ===== Day View =====
+function renderDayView() {
+  // Show day-specific elements
+  timeGutter.style.display = '';
+  const mm = document.querySelector('.minimap');
+  if (mm && document.getElementById('show-minimap').checked) mm.classList.remove('hidden');
+  const si = document.getElementById('scroll-indicator');
+  if (si && document.getElementById('show-scroll-indicator').checked) si.classList.remove('hidden');
+
   blockCounter = 0;
   columnsScroll.innerHTML = '';
   const fragment = document.createDocumentFragment();
@@ -232,16 +407,11 @@ function buildColumn(terminal) {
   col.className = 'terminal-col';
   col.dataset.terminalName = terminal.name;
 
-  const totalMin = terminal.slots.reduce((sum, s) => {
-    const [sh,sm] = s.start.split(':').map(Number);
-    const [eh,em] = s.end.split(':').map(Number);
-    return sum + (eh*60+em) - (sh*60+sm);
-  }, 0);
-  const rate = Math.round(totalMin / 1440 * 100);
+  const bizMin = calcBizMinutes(terminal.slots);
+  const rate = Math.round(bizMin / getBizMinutes() * 100);
 
   const header = document.createElement('div');
   header.className = 'col-header';
-  // Subtle utilization indicator via border-top
   if (rate >= 70) header.style.borderTop = '2px solid #3f3f46';
   else if (rate >= 40) header.style.borderTop = '2px solid #52525b';
 
@@ -299,7 +469,7 @@ function buildBlock(slot) {
   const nowMin = now.getHours() * 60 + now.getMinutes();
   if (nowMin >= sh * 60 + sm && nowMin <= eh * 60 + em) {
     block.classList.add('session-active');
-    block.style.background = '#6366f1'; // accent for active
+    block.style.background = '#6366f1';
   }
 
   if (heightPx >= 18) {
@@ -318,19 +488,22 @@ function buildBlock(slot) {
   return block;
 }
 
-// ===== Detail Panel =====
+// ===== Detail Panel (Right Panel) =====
 function showDetail(terminal) {
-  const panel = document.getElementById('detail-panel');
+  const rightPanel = document.getElementById('right-panel');
   const content = document.getElementById('detail-content');
-  panel.style.display = '';
+  rightPanel.classList.add('open');
+
+  const bizMin = calcBizMinutes(terminal.slots);
+  const rate = Math.round(bizMin / getBizMinutes() * 100);
   const totalMin = terminal.slots.reduce((sum, s) => {
     const [sh,sm] = s.start.split(':').map(Number);
     const [eh,em] = s.end.split(':').map(Number);
     return sum + (eh*60+em) - (sh*60+sm);
   }, 0);
-  const rate = Math.round(totalMin / 1440 * 100);
+
   let html = `<div class="detail-name">${terminal.name}</div>`;
-  html += `<div style="font-size:10px;margin-bottom:8px;color:#71717a;">${rate}% (${Math.floor(totalMin/60)}h${totalMin%60}m)</div>`;
+  html += `<div class="detail-rate">${rate}% (${bizTimeLabel()}基準) / 総${Math.floor(totalMin/60)}h${totalMin%60}m</div>`;
   if (terminal.slots.length === 0) {
     html += '<div style="font-size:11px;color:#52525b;">使用予定なし</div>';
   } else {
@@ -339,10 +512,13 @@ function showDetail(terminal) {
     }
   }
   content.innerHTML = html;
+
+  setTimeout(() => { calcHourHeight(); }, 310);
 }
 
 // ===== Now Line =====
 function updateNowLines() {
+  if (viewMode !== 'day') return;
   columnsScroll.querySelectorAll('.now-line').forEach(el => el.remove());
   const now = new Date();
   const topPx = ((now.getHours() * 60 + now.getMinutes()) / 60) * hourH;
@@ -397,10 +573,12 @@ function clearCrossHighlight() {
 
 // ===== Minimap =====
 function renderMinimap() {
+  if (viewMode !== 'day') return;
   let minimap = document.querySelector('.minimap');
   if (!minimap) {
     minimap = document.createElement('div');
     minimap.className = 'minimap';
+    if (!document.getElementById('show-minimap').checked) minimap.classList.add('hidden');
     const gutter = document.createElement('div');
     gutter.className = 'minimap-gutter';
     const label = document.createElement('span');
@@ -522,7 +700,7 @@ function onMinimapMouseMove(e) {
 function computeInsights() {
   const panel = document.getElementById('insights-content');
   if (!panel) return;
-  const terminals = allTerminals;
+  const terminals = filteredTerminals;
   if (terminals.length === 0) { panel.innerHTML = ''; return; }
 
   const hourlyUsage = new Array(24).fill(0);
@@ -531,21 +709,20 @@ function computeInsights() {
   const nowMin = now.getHours() * 60 + now.getMinutes();
 
   for (const t of terminals) {
-    if (!siteUsage[t.group]) siteUsage[t.group] = { totalMin: 0, count: 0, activeNow: 0, terminals: [] };
+    if (!siteUsage[t.group]) siteUsage[t.group] = { bizMin: 0, count: 0, activeNow: 0, terminals: [] };
     siteUsage[t.group].count++;
-    let termMin = 0;
     let isActiveNow = false;
     for (const s of t.slots) {
       const [sh, sm] = s.start.split(':').map(Number);
       const [eh, em] = s.end.split(':').map(Number);
       const sMin = sh * 60 + sm, eMin = eh * 60 + em;
-      termMin += eMin - sMin;
       for (let h = sh; h <= Math.min(eh, 23); h++) hourlyUsage[h]++;
       if (nowMin >= sMin && nowMin <= eMin) isActiveNow = true;
     }
     if (isActiveNow) siteUsage[t.group].activeNow++;
-    siteUsage[t.group].totalMin += termMin;
-    siteUsage[t.group].terminals.push({ name: t.name, rate: Math.round(termMin / 1440 * 100) });
+    const termBiz = calcBizMinutes(t.slots);
+    siteUsage[t.group].bizMin += termBiz;
+    siteUsage[t.group].terminals.push({ name: t.name, rate: Math.round(termBiz / getBizMinutes() * 100) });
   }
 
   let html = '';
@@ -562,13 +739,13 @@ function computeInsights() {
   }
   html += `</div></div>`;
 
-  // 2. Site utilization
-  html += `<div class="insight-card"><div class="insight-title">拠点別稼働率</div>`;
+  // 2. Site utilization (business hours)
+  html += `<div class="insight-card"><div class="insight-title">拠点別稼働率 (${bizTimeLabel()})</div>`;
   const sites = Object.entries(siteUsage);
   let maxRate = 0;
-  for (const [, d] of sites) { const r = d.totalMin / (d.count * 1440) * 100; if (r > maxRate) maxRate = r; }
+  for (const [, d] of sites) { const r = d.bizMin / (d.count * getBizMinutes()) * 100; if (r > maxRate) maxRate = r; }
   for (const [name, d] of sites) {
-    const r = Math.round(d.totalMin / (d.count * 1440) * 100);
+    const r = Math.round(d.bizMin / (d.count * getBizMinutes()) * 100);
     const bw = maxRate > 0 ? (r / maxRate * 100) : 0;
     html += `<div style="display:flex;align-items:center;gap:5px;margin-top:3px;">`;
     html += `<span style="width:40px;font-size:9px;text-align:right;color:#71717a;">${name}</span>`;
@@ -677,7 +854,7 @@ function showRangeAnalysis(minY, maxY) {
   const siteStats = {};
   const usersInRange = {};
 
-  for (const t of allTerminals) {
+  for (const t of filteredTerminals) {
     if (!siteStats[t.group]) siteStats[t.group] = { active: 0, total: 0 };
     siteStats[t.group].total++;
     let active = false;
@@ -692,7 +869,7 @@ function showRangeAnalysis(minY, maxY) {
     if (active) { activeCount++; siteStats[t.group].active++; }
   }
 
-  const total = allTerminals.length;
+  const total = filteredTerminals.length;
   const pct = Math.round(activeCount / total * 100);
 
   let html = `<div class="range-title">${fmt(startMin)} \u301C ${fmt(endMin)} <span style="font-size:10px;color:#71717a;font-weight:400;">(${Math.floor(dur/60)}h${dur%60}m)</span>`;
@@ -726,181 +903,320 @@ function showRangeAnalysis(minY, maxY) {
   });
 }
 
-// ===== Prediction Engine =====
-let predictionEnabled = false;
-function initPredictionToggle() {
-  const btn = document.getElementById('predict-toggle');
-  btn.addEventListener('click', () => {
-    predictionEnabled = !predictionEnabled;
-    btn.textContent = predictionEnabled ? '予測 ON' : '予測 OFF';
-    btn.style.background = predictionEnabled ? '#6366f1' : '';
-    btn.style.borderColor = predictionEnabled ? '#6366f1' : '';
-    predictionEnabled ? renderGhostBlocks() : clearGhostBlocks();
-  });
-}
+// ===== Week View =====
+function renderWeekView() {
+  // Hide day-specific elements
+  timeGutter.style.display = 'none';
+  const mm = document.querySelector('.minimap');
+  if (mm) mm.classList.add('hidden');
+  const si = document.getElementById('scroll-indicator');
+  if (si) si.classList.add('hidden');
 
-function renderGhostBlocks() {
-  clearGhostBlocks();
-  const now = new Date();
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-  const futureStart = nowMin + 15;
+  columnsScroll.innerHTML = '';
+  const container = document.createElement('div');
+  container.className = 'week-view';
 
-  for (const t of allTerminals) {
-    const col = columnsScroll.querySelector(`[data-terminal-name="${t.name}"]`);
-    if (!col) continue;
-    const body = col.querySelector('.col-body');
-    if (!body) continue;
+  const monday = getMonday(new Date(datePicker.value));
+  const today = new Date().toISOString().slice(0, 10);
 
-    const occupied = t.slots.map(s => {
-      const [sh,sm] = s.start.split(':').map(Number);
-      const [eh,em] = s.end.split(':').map(Number);
-      return [sh*60+sm, eh*60+em];
+  for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
+    const dt = new Date(monday);
+    dt.setDate(monday.getDate() + dayOffset);
+    const dateStr = dt.toISOString().slice(0, 10);
+    const dayData = generateSampleData(dateStr);
+
+    // Compute site-level utilization
+    const siteStats = {};
+    let totalBiz = 0, totalCapacity = 0;
+    for (const t of dayData) {
+      if (!enabledSites.has(t.group)) continue;
+      if (!siteStats[t.group]) siteStats[t.group] = { bizMin: 0, count: 0 };
+      siteStats[t.group].count++;
+      siteStats[t.group].bizMin += calcBizMinutes(t.slots);
+      totalBiz += calcBizMinutes(t.slots);
+      totalCapacity += getBizMinutes();
+    }
+
+    const col = document.createElement('div');
+    col.className = 'week-day-col';
+    if (dateStr === today) col.classList.add('is-today');
+
+    // Header
+    const header = document.createElement('div');
+    header.className = 'week-day-header';
+    const dayName = document.createElement('div');
+    dayName.className = 'week-day-name';
+    dayName.textContent = DAY_NAMES[dt.getDay()];
+    header.appendChild(dayName);
+    const dateLabel = document.createElement('div');
+    dateLabel.textContent = `${dt.getMonth()+1}/${dt.getDate()}`;
+    header.appendChild(dateLabel);
+    col.appendChild(header);
+
+    // Body
+    const body = document.createElement('div');
+    body.className = 'week-day-body';
+
+    // Total rate
+    const totalRate = totalCapacity > 0 ? Math.round(totalBiz / totalCapacity * 100) : 0;
+    const totalEl = document.createElement('div');
+    totalEl.className = 'week-total-rate';
+    totalEl.style.color = totalRate >= 50 ? '#fbbf24' : '';
+    totalEl.textContent = `${totalRate}%`;
+    body.appendChild(totalEl);
+
+    // Per-site bars
+    for (const [name, d] of Object.entries(siteStats)) {
+      const r = Math.round(d.bizMin / (d.count * getBizMinutes()) * 100);
+      const row = document.createElement('div');
+      row.className = 'week-site-row';
+      row.innerHTML = `<span class="week-site-name">${name}</span>`
+        + `<div class="week-site-bar-bg"><div class="week-site-bar-fill${r >= 50 ? ' high' : ''}" style="width:${r}%"></div></div>`
+        + `<span class="week-site-pct">${r}%</span>`;
+      body.appendChild(row);
+    }
+
+    col.appendChild(body);
+
+    // Click to drill down
+    col.addEventListener('click', () => {
+      datePicker.value = dateStr;
+      viewMode = 'day';
+      document.querySelectorAll('.view-mode-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.mode === 'day');
+      });
+      loadData(dateStr);
     });
 
-    const idx = parseInt(t.name.replace(/\D+/g,'')) || 1;
-    const seed = idx * 7 + 3;
-    const pCount = (seed % 3) + 1;
-
-    for (let p = 0; p < pCount; p++) {
-      const pStartH = Math.floor(futureStart / 60) + ((seed + p * 37) % 5);
-      if (pStartH > 22) continue;
-      const pStart = pStartH * 60 + ((seed + p * 13) % 4) * 15;
-      const pEnd = Math.min(pStart + 30 + ((seed + p * 17) % 120), 23 * 60 + 59);
-      if (pStart < futureStart || pEnd <= pStart) continue;
-      if (occupied.some(([a,b]) => pStart < b && pEnd > a)) continue;
-
-      const conf = 0.3 + ((seed + p * 23) % 50) / 100;
-      const dest = ALL_DESTS[(seed + p * 11) % 100];
-      const topPx = (pStart / 60) * hourH;
-      const hPx = ((pEnd - pStart) / 60) * hourH;
-
-      const ghost = document.createElement('div');
-      ghost.className = 'ghost-block';
-      ghost.style.top = `${topPx}px`;
-      ghost.style.height = `${Math.max(hPx, 4)}px`;
-      ghost.style.background = `rgba(99,102,241,${conf * 0.15})`;
-      ghost.style.setProperty('--ghost-opacity', String(conf * 0.4));
-
-      if (hPx >= 16) {
-        const lbl = document.createElement('div');
-        lbl.className = 'ghost-label';
-        lbl.textContent = `${shortDest(dest)} (予測)`;
-        ghost.appendChild(lbl);
-      }
-      if (hPx >= 28) {
-        const c = document.createElement('div');
-        c.className = 'ghost-confidence';
-        c.textContent = `${Math.round(conf * 100)}%`;
-        ghost.appendChild(c);
-      }
-      body.appendChild(ghost);
-    }
+    container.appendChild(col);
   }
+
+  columnsScroll.appendChild(container);
+  computeWeekInsights(monday);
 }
 
-function clearGhostBlocks() { columnsScroll.querySelectorAll('.ghost-block').forEach(el => el.remove()); }
+function computeWeekInsights(monday) {
+  const panel = document.getElementById('insights-content');
+  if (!panel) return;
 
-// ===== Proactive Suggestions =====
-const suggestionsContainer = document.createElement('div');
-suggestionsContainer.className = 'suggestions-container';
-document.body.appendChild(suggestionsContainer);
+  let html = '';
+  const dailyRates = [];
 
-function renderSuggestions() {
-  const suggestions = [];
-  const now = new Date();
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-
-  // Congestion forecast
-  const futureH = Math.floor(nowMin / 60) + 2;
-  if (futureH <= 22) {
-    const siteFuture = {};
-    for (const t of allTerminals) {
-      if (!siteFuture[t.group]) siteFuture[t.group] = { a: 0, t: 0 };
-      siteFuture[t.group].t++;
-      if (t.slots.some(s => {
-        const [sh,sm] = s.start.split(':').map(Number);
-        const [eh,em] = s.end.split(':').map(Number);
-        return futureH*60 >= sh*60+sm && futureH*60 <= eh*60+em;
-      })) siteFuture[t.group].a++;
+  for (let d = 0; d < 7; d++) {
+    const dt = new Date(monday);
+    dt.setDate(monday.getDate() + d);
+    const dateStr = dt.toISOString().slice(0, 10);
+    const dayData = generateSampleData(dateStr);
+    let totalBiz = 0, totalCap = 0;
+    for (const t of dayData) {
+      if (!enabledSites.has(t.group)) continue;
+      totalBiz += calcBizMinutes(t.slots);
+      totalCap += getBizMinutes();
     }
-    let busySite = null, busyRate = 0, freeSite = null, freeRate = 1;
-    for (const [n, d] of Object.entries(siteFuture)) {
-      const r = d.a / d.t;
-      if (r > busyRate) { busyRate = r; busySite = n; }
-      if (r < freeRate) { freeRate = r; freeSite = n; }
-    }
-    if (busyRate >= 0.4 && freeSite && busyRate - freeRate > 0.2) {
-      suggestions.push({
-        type: 'warn', title: '混雑予測',
-        body: `${futureH}:00頃 ${busySite}拠点が混雑見込み (${Math.round(busyRate*100)}%)。${freeSite}拠点に空きあり。`,
-        action: { label: `${freeSite}を表示`, handler: () => scrollToGroup(freeSite) },
-      });
-    }
+    dailyRates.push({ day: DAY_NAMES[dt.getDay()], date: `${dt.getMonth()+1}/${dt.getDate()}`, rate: totalCap > 0 ? Math.round(totalBiz / totalCap * 100) : 0 });
   }
 
-  // Maintenance
-  const rates = allTerminals.map(t => {
-    const m = t.slots.reduce((s, sl) => {
-      const [sh,sm] = sl.start.split(':').map(Number);
-      const [eh,em] = sl.end.split(':').map(Number);
-      return s + eh*60+em - sh*60-sm;
-    }, 0);
-    return { name: t.name, rate: m / 1440 };
-  }).sort((a,b) => b.rate - a.rate);
-  if (rates[0] && rates[0].rate >= 0.4) {
-    suggestions.push({ type: 'info', title: 'メンテナンス推奨',
-      body: `${rates[0].name} は本日 ${Math.round(rates[0].rate*100)}% 稼働。高負荷が続いています。` });
+  // Weekly summary sparkline
+  const maxRate = Math.max(...dailyRates.map(d => d.rate), 1);
+  html += `<div class="insight-card"><div class="insight-title">週間稼働率推移</div>`;
+  html += `<div class="insight-sparkline" style="height:28px;">`;
+  for (const d of dailyRates) {
+    const pct = (d.rate / maxRate) * 100;
+    html += `<div class="spark-bar" style="height:${Math.max(pct, 4)}%" title="${d.day} ${d.date}: ${d.rate}%"></div>`;
+  }
+  html += `</div>`;
+  html += `<div style="display:flex;justify-content:space-between;margin-top:2px;">`;
+  for (const d of dailyRates) {
+    html += `<span style="font-size:8px;color:#52525b;flex:1;text-align:center;">${d.day}</span>`;
+  }
+  html += `</div></div>`;
+
+  // Average
+  const avg = Math.round(dailyRates.reduce((s, d) => s + d.rate, 0) / 7);
+  const peakDay = dailyRates.reduce((a, b) => a.rate > b.rate ? a : b);
+  html += `<div class="insight-card"><div class="insight-title">週間サマリー</div>`;
+  html += `<div class="insight-body">平均稼働率 <span class="insight-value">${avg}%</span></div>`;
+  html += `<div class="insight-body">ピーク <span class="insight-value">${peakDay.day} ${peakDay.date}</span> (${peakDay.rate}%)</div>`;
+  html += `</div>`;
+
+  panel.innerHTML = html;
+}
+
+// ===== Month View =====
+function renderMonthView() {
+  // Hide day-specific elements
+  timeGutter.style.display = 'none';
+  const mm = document.querySelector('.minimap');
+  if (mm) mm.classList.add('hidden');
+  const si = document.getElementById('scroll-indicator');
+  if (si) si.classList.add('hidden');
+
+  columnsScroll.innerHTML = '';
+  const container = document.createElement('div');
+  container.className = 'month-view';
+
+  const current = new Date(datePicker.value);
+  const year = current.getFullYear();
+  const month = current.getMonth();
+  const today = new Date().toISOString().slice(0, 10);
+
+  // Header row
+  const headerRow = document.createElement('div');
+  headerRow.className = 'month-header-row';
+  for (const dn of DAY_NAMES) {
+    const cell = document.createElement('div');
+    cell.className = 'month-header-cell';
+    cell.textContent = dn;
+    headerRow.appendChild(cell);
+  }
+  container.appendChild(headerRow);
+
+  // Grid
+  const grid = document.createElement('div');
+  grid.className = 'month-grid';
+
+  const firstDay = new Date(year, month, 1);
+  const lastDay = new Date(year, month + 1, 0);
+  const startDow = firstDay.getDay(); // 0=Sun
+
+  // Fill leading empty cells
+  for (let i = 0; i < startDow; i++) {
+    const prevDate = new Date(year, month, -(startDow - 1 - i));
+    grid.appendChild(createMonthCell(prevDate, today, true));
   }
 
-  // Quiet period
-  const ha = new Array(24).fill(0);
-  for (const t of allTerminals) for (const s of t.slots) {
-    const [sh] = s.start.split(':').map(Number);
-    const [eh] = s.end.split(':').map(Number);
-    for (let h = sh; h <= Math.min(eh, 23); h++) ha[h]++;
-  }
-  let qH = -1, qC = Infinity;
-  for (let h = Math.floor(nowMin/60)+1; h < 22; h++) { if (ha[h] < qC) { qC = ha[h]; qH = h; } }
-  if (qH > 0 && qC < allTerminals.length * 0.3) {
-    suggestions.push({ type: 'good', title: '空き時間帯',
-      body: `${qH}:00\u301C${qH+1}:00 が最も空いています (${qC}台のみ稼働)。` });
+  // Fill month days
+  for (let d = 1; d <= lastDay.getDate(); d++) {
+    const dt = new Date(year, month, d);
+    grid.appendChild(createMonthCell(dt, today, false));
   }
 
-  suggestionsContainer.innerHTML = '';
-  suggestions.slice(0, 3).forEach((s, i) => {
-    setTimeout(() => {
-      const card = document.createElement('div');
-      card.className = `suggestion-card suggestion-${s.type}`;
-      let h = `<button class="suggestion-dismiss">&times;</button>`;
-      h += `<div class="suggestion-title">${s.title}</div>`;
-      h += `<div class="suggestion-body">${s.body}</div>`;
-      if (s.action) h += `<button class="suggestion-action">${s.action.label}</button>`;
-      card.innerHTML = h;
-      card.querySelector('.suggestion-dismiss').addEventListener('click', () => {
-        card.classList.add('suggestion-exit'); setTimeout(() => card.remove(), 300);
-      });
-      if (s.action) card.querySelector('.suggestion-action').addEventListener('click', () => {
-        s.action.handler(); card.classList.add('suggestion-exit'); setTimeout(() => card.remove(), 300);
-      });
-      setTimeout(() => { if (card.parentNode) { card.classList.add('suggestion-exit'); setTimeout(() => card.remove(), 300); } }, 15000);
-      suggestionsContainer.appendChild(card);
-    }, i * 800);
+  // Fill trailing empty cells
+  const endDow = lastDay.getDay();
+  for (let i = 1; i <= 6 - endDow; i++) {
+    const nextDate = new Date(year, month + 1, i);
+    grid.appendChild(createMonthCell(nextDate, today, true));
+  }
+
+  container.appendChild(grid);
+  columnsScroll.appendChild(container);
+  computeMonthInsights(year, month);
+}
+
+function createMonthCell(dt, today, isOutside) {
+  const dateStr = dt.toISOString().slice(0, 10);
+  const cell = document.createElement('div');
+  cell.className = 'month-cell';
+  if (dateStr === today) cell.classList.add('is-today');
+  if (isOutside) cell.classList.add('outside');
+
+  const dayLabel = document.createElement('div');
+  dayLabel.className = 'month-cell-day';
+  dayLabel.textContent = dt.getDate();
+  cell.appendChild(dayLabel);
+
+  // Calculate utilization for this day
+  const dayData = generateSampleData(dateStr);
+  let totalBiz = 0, totalCap = 0;
+  for (const t of dayData) {
+    if (!enabledSites.has(t.group)) continue;
+    totalBiz += calcBizMinutes(t.slots);
+    totalCap += getBizMinutes();
+  }
+  const rate = totalCap > 0 ? Math.round(totalBiz / totalCap * 100) : 0;
+
+  const rateLabel = document.createElement('div');
+  rateLabel.className = 'month-cell-rate';
+  rateLabel.textContent = `${rate}%`;
+  // Color based on rate intensity
+  if (rate >= 50) rateLabel.style.color = '#fbbf24';
+  else if (rate >= 30) rateLabel.style.color = 'var(--accent-light)';
+  else rateLabel.style.color = 'var(--text-secondary)';
+  cell.appendChild(rateLabel);
+
+  // Bar
+  const bar = document.createElement('div');
+  bar.className = 'month-cell-bar';
+  const fill = document.createElement('div');
+  fill.className = 'month-cell-bar-fill';
+  fill.style.width = `${rate}%`;
+  if (rate >= 50) fill.style.background = '#fbbf24';
+  bar.appendChild(fill);
+  cell.appendChild(bar);
+
+  // Click to drill down
+  cell.addEventListener('click', () => {
+    datePicker.value = dateStr;
+    viewMode = 'day';
+    document.querySelectorAll('.view-mode-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.mode === 'day');
+    });
+    loadData(dateStr);
   });
+
+  return cell;
 }
 
-function scrollToGroup(name) {
-  for (const sep of columnsScroll.querySelectorAll('.group-separator')) {
-    if (sep.textContent === name) {
-      columnsWrapper.scrollTo({ left: sep.offsetLeft - 20, behavior: 'smooth' });
-      sep.style.background = '#6366f1'; sep.style.color = '#fff';
-      setTimeout(() => { sep.style.background = ''; sep.style.color = ''; }, 1500);
-      break;
+function computeMonthInsights(year, month) {
+  const panel = document.getElementById('insights-content');
+  if (!panel) return;
+
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  const dailyRates = [];
+
+  for (let d = 1; d <= lastDay; d++) {
+    const dt = new Date(year, month, d);
+    const dateStr = dt.toISOString().slice(0, 10);
+    const dayData = generateSampleData(dateStr);
+    let totalBiz = 0, totalCap = 0;
+    for (const t of dayData) {
+      if (!enabledSites.has(t.group)) continue;
+      totalBiz += calcBizMinutes(t.slots);
+      totalCap += getBizMinutes();
     }
+    dailyRates.push({ day: d, dow: DAY_NAMES[dt.getDay()], rate: totalCap > 0 ? Math.round(totalBiz / totalCap * 100) : 0 });
   }
+
+  let html = '';
+
+  // Monthly summary
+  const avg = Math.round(dailyRates.reduce((s, d) => s + d.rate, 0) / lastDay);
+  const peak = dailyRates.reduce((a, b) => a.rate > b.rate ? a : b);
+  const low = dailyRates.reduce((a, b) => a.rate < b.rate ? a : b);
+
+  html += `<div class="insight-card"><div class="insight-title">月間サマリー</div>`;
+  html += `<div class="insight-body">平均稼働率 <span class="insight-value">${avg}%</span></div>`;
+  html += `<div class="insight-body">最高 <span class="insight-value">${month+1}/${peak.day} (${peak.dow})</span> ${peak.rate}%</div>`;
+  html += `<div class="insight-body">最低 <span class="insight-value">${month+1}/${low.day} (${low.dow})</span> ${low.rate}%</div>`;
+  html += `</div>`;
+
+  // Day-of-week averages
+  const dowTotals = new Array(7).fill(0);
+  const dowCounts = new Array(7).fill(0);
+  for (let d = 0; d < lastDay; d++) {
+    const dt = new Date(year, month, d + 1);
+    const dow = dt.getDay();
+    dowTotals[dow] += dailyRates[d].rate;
+    dowCounts[dow]++;
+  }
+  html += `<div class="insight-card"><div class="insight-title">曜日別平均稼働率</div>`;
+  const maxDow = Math.max(...dowTotals.map((t, i) => dowCounts[i] > 0 ? t / dowCounts[i] : 0), 1);
+  html += `<div class="insight-sparkline" style="height:24px;">`;
+  for (let i = 0; i < 7; i++) {
+    const avg = dowCounts[i] > 0 ? Math.round(dowTotals[i] / dowCounts[i]) : 0;
+    const pct = (avg / maxDow) * 100;
+    html += `<div class="spark-bar" style="height:${Math.max(pct, 4)}%" title="${DAY_NAMES[i]}: ${avg}%"></div>`;
+  }
+  html += `</div>`;
+  html += `<div style="display:flex;justify-content:space-between;margin-top:2px;">`;
+  for (let i = 0; i < 7; i++) {
+    html += `<span style="font-size:8px;color:#52525b;flex:1;text-align:center;">${DAY_NAMES[i]}</span>`;
+  }
+  html += `</div></div>`;
+
+  panel.innerHTML = html;
 }
 
 // ===== Start =====
 init();
 initTimeRangeSelection();
-initPredictionToggle();
-setTimeout(renderSuggestions, 2000);

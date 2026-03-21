@@ -9,20 +9,33 @@
 <body>
   <div id="app">
     <aside id="sidebar">
-      <h1>Terminal Usage</h1>
+      <div class="sidebar-header">
+        <h1>Terminal Usage</h1>
+        <button id="theme-toggle" class="theme-icon-btn" aria-label="テーマ切替">&#9788;</button>
+      </div>
       <div class="sidebar-section">
-        <label for="date-picker">日付</label>
-        <div class="date-nav">
-          <button id="prev-day" class="nav-btn" aria-label="前日">&#9664;</button>
-          <input type="date" id="date-picker">
-          <button id="next-day" class="nav-btn" aria-label="翌日">&#9654;</button>
+        <label>表示モード</label>
+        <div class="view-mode-selector">
+          <button class="view-mode-btn active" data-mode="day">日</button>
+          <button class="view-mode-btn" data-mode="week">週</button>
+          <button class="view-mode-btn" data-mode="month">月</button>
         </div>
       </div>
       <div class="sidebar-section">
-        <label>凡例</label>
-        <div class="legend">
-          <span class="legend-item"><span class="legend-color used"></span>使用中</span>
-          <span class="legend-item"><span class="legend-color free"></span>空き</span>
+        <label for="date-picker">日付</label>
+        <div class="date-nav">
+          <button id="prev-day" class="nav-btn" aria-label="前へ">&#9664;</button>
+          <input type="date" id="date-picker">
+          <button id="next-day" class="nav-btn" aria-label="次へ">&#9654;</button>
+        </div>
+        <div id="date-range-label" class="date-range-label"></div>
+      </div>
+      <div class="sidebar-section">
+        <label>コアタイム</label>
+        <div class="coretime-nav">
+          <input type="time" id="biz-start" value="08:30">
+          <span class="coretime-sep">〜</span>
+          <input type="time" id="biz-end" value="19:00">
         </div>
       </div>
       <div class="sidebar-section">
@@ -30,22 +43,22 @@
         <input type="text" id="search-input" placeholder="端末名で絞り込み...">
       </div>
       <div class="sidebar-section">
-        <label>テーマ</label>
-        <button id="theme-toggle" class="nav-btn" style="width:100%;">ダークモード</button>
+        <label>拠点フィルタ</label>
+        <div id="branch-filter" class="branch-filter"></div>
       </div>
       <div class="sidebar-section">
-        <label>予測モード</label>
-        <button id="predict-toggle" class="nav-btn" style="width:100%;">予測 OFF</button>
+        <label>表示オプション</label>
+        <div class="view-options">
+          <label class="view-option-item"><input type="checkbox" id="show-minimap" checked> ミニマップ</label>
+          <label class="view-option-item"><input type="checkbox" id="show-scroll-indicator" checked> スクロール情報</label>
+        </div>
       </div>
       <div id="insights-panel" class="sidebar-section insights-panel">
         <label>インサイト</label>
         <div id="insights-content"></div>
       </div>
-      <div id="detail-panel" class="sidebar-section detail-panel" style="display:none;">
-        <label>端末詳細</label>
-        <div id="detail-content"></div>
-      </div>
     </aside>
+    <button id="sidebar-toggle" class="sidebar-toggle" aria-label="サイドバー切替">&#9664;</button>
     <main id="main">
       <div id="timeline-container">
         <div id="time-gutter"></div>
@@ -57,6 +70,13 @@
       </div>
       <div id="scroll-indicator" class="scroll-indicator"></div>
     </main>
+    <aside id="right-panel" class="right-panel">
+      <div class="right-panel-header">
+        <span class="right-panel-title">端末詳細</span>
+        <button id="right-panel-close" class="right-panel-close">&times;</button>
+      </div>
+      <div id="detail-content" class="right-panel-body"></div>
+    </aside>
   </div>
   <script src="app.js"></script>
 </body>
