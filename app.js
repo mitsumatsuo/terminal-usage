@@ -1,14 +1,24 @@
+// ===== User Color =====
+const USER_COLORS = ['#3b82f6','#6366f1','#8b5cf6','#ec4899','#f59e0b','#10b981','#06b6d4','#f97316'];
+function getUserColor(userName) {
+  let hash = 0;
+  for (let i = 0; i < userName.length; i++) {
+    hash = userName.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  return USER_COLORS[Math.abs(hash) % USER_COLORS.length];
+}
+
 // ===== Sample Data Generator =====
 function generateSampleData(dateStr) {
   const terminals = [];
   const users = ['田中', '佐藤', '鈴木', '高橋', '伊藤', '渡辺', '山本', '中村', '小林', '加藤',
                  '吉田', '山田', '佐々木', '松本', '井上', '木村', '林', '斎藤', '清水', '山口'];
-  const colors = ['#3b82f6','#6366f1','#8b5cf6','#ec4899','#f59e0b','#10b981','#06b6d4','#f97316'];
+  const groups = ['1F 受付', '2F 営業', '3F 開発', '4F 総務'];
 
   for (let i = 1; i <= 40; i++) {
     const name = `端末-${String(i).padStart(3, '0')}`;
+    const group = groups[Math.floor((i - 1) / 10)];
     const slots = [];
-    // 1〜5個のランダムな使用枠を生成
     const slotCount = 1 + Math.floor(Math.random() * 5);
     const occupied = [];
 
@@ -19,7 +29,6 @@ function generateSampleData(dateStr) {
       const endH = Math.min(23, startH + Math.floor((startM + durMin) / 60));
       const endM = (startM + durMin) % 60;
 
-      // 重なりチェック（簡易）
       const startTotal = startH * 60 + startM;
       const endTotal = endH * 60 + endM;
       if (endTotal <= startTotal) continue;
@@ -27,15 +36,16 @@ function generateSampleData(dateStr) {
       if (overlaps) continue;
       occupied.push([startTotal, endTotal]);
 
+      const user = users[Math.floor(Math.random() * users.length)];
       slots.push({
         start: `${String(startH).padStart(2,'0')}:${String(startM).padStart(2,'0')}`,
         end:   `${String(endH).padStart(2,'0')}:${String(endM).padStart(2,'0')}`,
-        user:  users[Math.floor(Math.random() * users.length)],
-        color: colors[Math.floor(Math.random() * colors.length)],
+        user,
+        color: getUserColor(user),
       });
     }
     slots.sort((a, b) => a.start.localeCompare(b.start));
-    terminals.push({ name, slots });
+    terminals.push({ name, group, slots });
   }
   return terminals;
 }
@@ -90,6 +100,38 @@ function init() {
   });
   searchInput.addEventListener('input', applyFilter);
 
+  // Keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    switch (e.key) {
+      case 'ArrowLeft':
+        e.preventDefault();
+        { const d = new Date(datePicker.value); d.setDate(d.getDate() - 1);
+          datePicker.value = d.toISOString().slice(0, 10); loadData(datePicker.value); }
+        break;
+      case 'ArrowRight':
+        e.preventDefault();
+        { const d = new Date(datePicker.value); d.setDate(d.getDate() + 1);
+          datePicker.value = d.toISOString().slice(0, 10); loadData(datePicker.value); }
+        break;
+      case 'Home':
+        e.preventDefault(); columnsWrapper.scrollLeft = 0; break;
+      case 'End':
+        e.preventDefault(); columnsWrapper.scrollLeft = columnsWrapper.scrollWidth; break;
+    }
+  });
+
+  // Scroll indicator
+  columnsWrapper.addEventListener('scroll', updateScrollIndicator, { passive: true });
+
+  // Dark mode toggle
+  const themeToggle = document.getElementById('theme-toggle');
+  themeToggle.addEventListener('click', () => {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    document.documentElement.setAttribute('data-theme', isDark ? '' : 'dark');
+    themeToggle.textContent = isDark ? 'ダークモード' : 'ライトモード';
+  });
+
   window.addEventListener('resize', () => {
     calcHourHeight();
     buildGutter();
@@ -138,13 +180,33 @@ function applyFilter() {
 function render() {
   columnsScroll.innerHTML = '';
   const fragment = document.createDocumentFragment();
+  let currentGroup = null;
 
   for (const terminal of filteredTerminals) {
+    if (terminal.group !== currentGroup) {
+      currentGroup = terminal.group;
+      const sep = document.createElement('div');
+      sep.className = 'group-separator';
+      sep.textContent = currentGroup;
+      fragment.appendChild(sep);
+    }
     fragment.appendChild(buildColumn(terminal));
   }
   columnsScroll.appendChild(fragment);
 
   updateNowLines();
+  updateScrollIndicator();
+}
+
+function updateScrollIndicator() {
+  const indicator = document.getElementById('scroll-indicator');
+  if (!indicator) return;
+  const totalCols = filteredTerminals.length;
+  const colW = 180;
+  const visibleCols = Math.max(1, Math.floor(columnsWrapper.clientWidth / colW));
+  const firstVisible = Math.floor(columnsWrapper.scrollLeft / colW) + 1;
+  const lastVisible = Math.min(firstVisible + visibleCols - 1, totalCols);
+  indicator.innerHTML = `<span class="scroll-pos">${firstVisible}\u301C${lastVisible}</span> / ${totalCols} 台`;
 }
 
 function buildColumn(terminal) {
@@ -180,9 +242,10 @@ function buildColumn(terminal) {
   rateDiv.textContent = `稼働率: ${rate}%`;
   header.appendChild(rateDiv);
 
+  header.addEventListener('click', () => showDetail(terminal));
   col.appendChild(header);
 
-  // Body wrapper (scrollable)
+  // Body wrapper
   const bodyWrap = document.createElement('div');
   bodyWrap.className = 'col-body-wrap';
 
@@ -237,6 +300,32 @@ function buildBlock(slot) {
   }
 
   return block;
+}
+
+// ===== Detail Panel =====
+function showDetail(terminal) {
+  const panel = document.getElementById('detail-panel');
+  const content = document.getElementById('detail-content');
+  panel.style.display = '';
+
+  const totalMin = terminal.slots.reduce((sum, s) => {
+    const [sh,sm] = s.start.split(':').map(Number);
+    const [eh,em] = s.end.split(':').map(Number);
+    return sum + (eh*60+em) - (sh*60+sm);
+  }, 0);
+  const rate = Math.round(totalMin / 1440 * 100);
+
+  let html = `<div class="detail-name">${terminal.name}</div>`;
+  html += `<div style="font-size:11px;margin-bottom:8px;color:#94a3b8;">稼働率: ${rate}% (${Math.floor(totalMin/60)}h${totalMin%60}m)</div>`;
+
+  if (terminal.slots.length === 0) {
+    html += '<div style="font-size:11px;color:#64748b;">使用予定なし</div>';
+  } else {
+    for (const s of terminal.slots) {
+      html += `<div class="detail-slot"><span class="slot-time">${s.start} 〜 ${s.end}</span><br><span class="slot-user">${s.user}</span></div>`;
+    }
+  }
+  content.innerHTML = html;
 }
 
 // ===== Now Line =====

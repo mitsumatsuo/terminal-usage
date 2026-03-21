@@ -16,6 +16,21 @@
   --now-line: #ef4444;
 }
 
+/* ===== Dark Mode ===== */
+[data-theme="dark"] { --bg: #0f172a; --border: #334155; }
+[data-theme="dark"] .terminal-col,
+[data-theme="dark"] .terminal-col:nth-child(even) { background: #1e293b; }
+[data-theme="dark"] .col-header { color: #e2e8f0; }
+[data-theme="dark"] .col-header-name { color: #e2e8f0; }
+[data-theme="dark"] .col-header-rate { color: #94a3b8; }
+[data-theme="dark"] #time-gutter { background: #1e293b; }
+[data-theme="dark"] .gutter-label { color: #94a3b8; }
+[data-theme="dark"] .hour-line { border-top-color: #334155; }
+[data-theme="dark"] #columns-wrapper { background: #0f172a; }
+[data-theme="dark"] .scroll-indicator { background: #1e293b; border-top-color: #334155; color: #94a3b8; }
+[data-theme="dark"] .scroll-indicator .scroll-pos { color: #e2e8f0; }
+[data-theme="dark"] .group-separator { background: #334155; color: #94a3b8; border-right-color: #475569; }
+
 html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 13px; background: var(--bg); }
 
 /* ===== Layout ===== */
@@ -139,6 +154,48 @@ html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Sego
   width: 8px; height: 8px; border-radius: 50%;
   background: var(--now-line);
 }
+
+/* ===== Group Separator ===== */
+.group-separator {
+  min-width: 36px; width: 36px;
+  background: #e2e8f0;
+  display: flex; align-items: center; justify-content: center;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-size: 11px; font-weight: 700; color: #475569;
+  letter-spacing: 0.08em;
+  border-right: 1px solid #cbd5e1;
+}
+
+/* ===== Scroll Indicator ===== */
+.scroll-indicator {
+  height: 28px; display: flex; align-items: center; justify-content: center;
+  gap: 8px; padding: 0 12px;
+  background: #fff; border-top: 1px solid #e2e5ea;
+  font-size: 11px; color: #64748b;
+}
+.scroll-indicator .scroll-pos { font-weight: 600; color: #334155; }
+
+/* ===== Custom Scrollbar ===== */
+#columns-wrapper::-webkit-scrollbar { height: 8px; }
+#columns-wrapper::-webkit-scrollbar-track { background: #f1f5f9; }
+#columns-wrapper::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 4px; }
+#columns-wrapper::-webkit-scrollbar-thumb:hover { background: #64748b; }
+#columns-wrapper { scrollbar-width: thin; scrollbar-color: #94a3b8 #f1f5f9; }
+
+/* ===== Detail Panel ===== */
+.detail-panel { border-top: 1px solid #475569; padding-top: 12px; }
+.detail-panel .detail-name { font-size: 14px; font-weight: 700; margin-bottom: 8px; }
+.detail-panel .detail-slot {
+  background: #334155; border-radius: 4px; padding: 6px 8px; margin-bottom: 4px;
+  font-size: 11px; line-height: 1.5;
+}
+.detail-panel .detail-slot .slot-time { font-weight: 600; }
+.detail-panel .detail-slot .slot-user { color: #94a3b8; }
+
+/* ===== Clickable Header ===== */
+.col-header { cursor: pointer; }
+.col-header:hover { opacity: 0.85; }
 
 /* ===== Tooltip ===== */
 .usage-tooltip {
