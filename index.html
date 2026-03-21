@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Terminal Usage Viewer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <h1>Terminal Usage</h1>
+      <div class="sidebar-section">
+        <label for="date-picker">日付</label>
+        <input type="date" id="date-picker">
+      </div>
+      <div class="sidebar-section">
+        <label>凡例</label>
+        <div class="legend">
+          <span class="legend-item"><span class="legend-color used"></span>使用中</span>
+          <span class="legend-item"><span class="legend-color free"></span>空き</span>
+        </div>
+      </div>
+      <div class="sidebar-section">
+        <label for="search-input">端末検索</label>
+        <input type="text" id="search-input" placeholder="端末名で絞り込み...">
+      </div>
+    </aside>
+    <main id="main">
+      <div id="timeline-container">
+        <div id="time-gutter"></div>
+        <div id="columns-wrapper">
+          <div id="columns-scroll">
+            <!-- terminal columns rendered here -->
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

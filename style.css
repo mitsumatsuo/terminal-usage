@@ -1,0 +1,140 @@
+/* ===== Reset & Base ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --sidebar-w: 220px;
+  --gutter-w: 56px;
+  --col-w: 180px;
+  --header-h: 44px;
+  --bg: #f5f6f8;
+  --sidebar-bg: #1e293b;
+  --sidebar-fg: #e2e8f0;
+  --border: #e2e5ea;
+  --used-bg: #3b82f6;
+  --used-bg-alt: #6366f1;
+  --free-bg: transparent;
+  --now-line: #ef4444;
+}
+
+html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 13px; background: var(--bg); }
+
+/* ===== Layout ===== */
+#app { display: flex; height: 100%; overflow: hidden; }
+
+/* ===== Sidebar ===== */
+#sidebar {
+  width: var(--sidebar-w); min-width: var(--sidebar-w);
+  background: var(--sidebar-bg); color: var(--sidebar-fg);
+  padding: 20px 16px; display: flex; flex-direction: column; gap: 20px;
+  overflow-y: auto;
+}
+#sidebar h1 { font-size: 16px; font-weight: 700; letter-spacing: .02em; }
+.sidebar-section { display: flex; flex-direction: column; gap: 6px; }
+.sidebar-section label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #94a3b8; }
+.sidebar-section input[type="date"],
+.sidebar-section input[type="text"] {
+  background: #334155; border: 1px solid #475569; border-radius: 6px;
+  color: #e2e8f0; padding: 6px 8px; font-size: 13px; outline: none;
+}
+.sidebar-section input:focus { border-color: #60a5fa; }
+.legend { display: flex; flex-direction: column; gap: 4px; }
+.legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.legend-color { width: 14px; height: 14px; border-radius: 3px; }
+.legend-color.used { background: var(--used-bg); }
+.legend-color.free { background: #e2e5ea; }
+
+/* ===== Main ===== */
+#main { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+
+#timeline-container { flex: 1; display: flex; overflow: hidden; }
+
+/* ===== Time Gutter (left hour labels) ===== */
+#time-gutter {
+  width: var(--gutter-w); min-width: var(--gutter-w);
+  padding-top: var(--header-h);
+  overflow: hidden;
+  border-right: 1px solid var(--border);
+  background: #fff;
+}
+#time-gutter .gutter-inner { position: relative; height: 100%; }
+.gutter-label {
+  position: absolute; left: 0; width: 100%; text-align: right;
+  padding-right: 10px; font-size: 11px; color: #64748b;
+  transform: translateY(-50%);
+  line-height: 1;
+}
+
+/* ===== Columns area ===== */
+#columns-wrapper { flex: 1; overflow-x: auto; overflow-y: hidden; }
+
+#columns-scroll {
+  display: flex; height: 100%; min-width: max-content;
+}
+
+/* ===== Single terminal column ===== */
+.terminal-col {
+  width: var(--col-w); min-width: var(--col-w);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  background: #fff;
+}
+.terminal-col:nth-child(even) { background: #fafbfc; }
+
+.col-header {
+  height: var(--header-h); min-height: var(--header-h);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 600; font-size: 12px; color: #334155;
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 2;
+  background: inherit;
+}
+
+.col-body-wrap { flex: 1; overflow-y: hidden; }
+
+.col-body {
+  position: relative;
+  height: 100%;
+}
+
+/* hour grid lines */
+.hour-line {
+  position: absolute; left: 0; right: 0; height: 0;
+  border-top: 1px solid var(--border);
+}
+
+/* usage block */
+.usage-block {
+  position: absolute; left: 6px; right: 6px;
+  border-radius: 4px;
+  font-size: 10px; color: #fff; padding: 2px 5px;
+  overflow: hidden; cursor: default;
+  transition: opacity 0.15s;
+  z-index: 1;
+  display: flex; flex-direction: column; justify-content: center;
+}
+.usage-block:hover { opacity: .85; }
+.usage-block .block-time { font-weight: 600; line-height: 1.3; }
+.usage-block .block-user { opacity: .85; line-height: 1.3; }
+
+/* current-time line */
+.now-line {
+  position: absolute; left: 0; right: 0; height: 2px;
+  background: var(--now-line); z-index: 3;
+  pointer-events: none;
+}
+.now-line::before {
+  content: ''; position: absolute; left: -4px; top: -3px;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--now-line);
+}
+
+/* ===== Tooltip ===== */
+.usage-tooltip {
+  position: fixed; z-index: 100;
+  background: #1e293b; color: #f1f5f9;
+  padding: 8px 12px; border-radius: 6px;
+  font-size: 12px; line-height: 1.5;
+  pointer-events: none; white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0,0,0,.2);
+  display: none;
+}

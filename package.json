@@ -1,0 +1,8 @@
+{
+  "name": "terminal-usage",
+  "version": "1.0.0",
+  "description": "Terminal usage time visualizer",
+  "scripts": {
+    "start": "npx serve ."
+  }
+}
