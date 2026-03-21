@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__Claude_Preview__preview_start",
+      "Bash(where npm:*)",
+      "Bash(where serve:*)",
+      "Bash(taskkill //PID 38248 //F)",
+      "Bash(node -e \"console.log\\(process.env.PATH\\)\")",
+      "Bash(tr ';' '\\\\n')"
+    ]
+  }
+}

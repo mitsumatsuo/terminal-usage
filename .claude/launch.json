@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dev",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["C:\\Users\\matsu\\AppData\\Roaming\\npm\\node_modules\\serve\\build\\main.js", "."],
+      "port": 3456,
+      "autoPort": true
+    }
+  ]
+}
