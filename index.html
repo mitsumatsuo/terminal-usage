@@ -12,7 +12,11 @@
       <h1>Terminal Usage</h1>
       <div class="sidebar-section">
         <label for="date-picker">日付</label>
-        <input type="date" id="date-picker">
+        <div class="date-nav">
+          <button id="prev-day" class="nav-btn" aria-label="前日">&#9664;</button>
+          <input type="date" id="date-picker">
+          <button id="next-day" class="nav-btn" aria-label="翌日">&#9654;</button>
+        </div>
       </div>
       <div class="sidebar-section">
         <label>凡例</label>

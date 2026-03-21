@@ -76,6 +76,18 @@ function init() {
   loadData(today);
 
   datePicker.addEventListener('change', () => loadData(datePicker.value));
+  document.getElementById('prev-day').addEventListener('click', () => {
+    const d = new Date(datePicker.value);
+    d.setDate(d.getDate() - 1);
+    datePicker.value = d.toISOString().slice(0, 10);
+    loadData(datePicker.value);
+  });
+  document.getElementById('next-day').addEventListener('click', () => {
+    const d = new Date(datePicker.value);
+    d.setDate(d.getDate() + 1);
+    datePicker.value = d.toISOString().slice(0, 10);
+    loadData(datePicker.value);
+  });
   searchInput.addEventListener('input', applyFilter);
 
   window.addEventListener('resize', () => {
@@ -139,10 +151,35 @@ function buildColumn(terminal) {
   const col = document.createElement('div');
   col.className = 'terminal-col';
 
+  // Calculate usage rate
+  const totalMin = terminal.slots.reduce((sum, s) => {
+    const [sh,sm] = s.start.split(':').map(Number);
+    const [eh,em] = s.end.split(':').map(Number);
+    return sum + (eh*60+em) - (sh*60+sm);
+  }, 0);
+  const rate = Math.round(totalMin / 1440 * 100);
+
   // Header
   const header = document.createElement('div');
   header.className = 'col-header';
-  header.textContent = terminal.name;
+  if (rate >= 70) {
+    header.style.background = 'rgba(239,68,68,0.1)';
+  } else if (rate >= 40) {
+    header.style.background = 'rgba(245,158,11,0.1)';
+  } else {
+    header.style.background = 'rgba(16,185,129,0.1)';
+  }
+
+  const nameDiv = document.createElement('div');
+  nameDiv.className = 'col-header-name';
+  nameDiv.textContent = terminal.name;
+  header.appendChild(nameDiv);
+
+  const rateDiv = document.createElement('div');
+  rateDiv.className = 'col-header-rate';
+  rateDiv.textContent = `稼働率: ${rate}%`;
+  header.appendChild(rateDiv);
+
   col.appendChild(header);
 
   // Body wrapper (scrollable)
